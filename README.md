@@ -4,6 +4,33 @@
 **Lehrveranstaltung:** Industrial Internet of Things (MCI, WS 2026)  
 **Technologien:** CircuitPython, DHT11, MQTT, HTTP, Python, SQLite, Streamlit, Docker Compose
 
+## Gruppe
+
+| | |
+| --- | --- |
+| **Mitglieder** | TODO: Vorname Nachname, Vorname Nachname, Vorname Nachname, Vorname Nachname |
+| **MQTT-Gruppe** | `iiot/group/hvw-resch-jacobs-doleschel` |
+| **Geräte-ID** | `pico-hvw-resch-jacobs-doleschel-01` |
+| **Topics** | `iiot/group/hvw-resch-jacobs-doleschel/sensor/temperature/state`, `.../sensor/humidity/state`, `.../status` |
+
+## Video
+
+TODO: Link zur Bildschirmaufnahme (ohne Login abrufbar, z. B. „nicht gelistet“ auf YouTube).
+
+## Erreichter Stand
+
+| Teil | Beanspruchte Stufe | Begründung |
+| --- | --- | --- |
+| **Termin 3 – Cloud** | **Sehr gut + Bonus** | Live-Daten per MQTT, Speicherung in SQLite (zusätzlich CSV), automatische Erkennung neuer Gruppen/Sensoren über `iiot/group/+/sensor/+/state`, Geräteübersicht mit Anzahl, letztem Kontakt und Status aus `iiot/group/+/status`, Kennzahlen Mittelwert/Minimum/Maximum |
+| **Termin 2 – Tests** | **Gut** | 17 automatisierte `pytest`-Tests gegen die HTTP-API (`Termin_2_Netzwerke/tests/`) |
+
+**Was nicht bzw. nur eingeschränkt funktioniert:**
+
+- Änderungen über `POST /config` werden nur dauerhaft gespeichert, wenn `CIRCUITPY` für den Pico beschreibbar ist; ein `boot.py` dafür ist nicht umgesetzt.
+- Keine Tests mit OpenAPI-Werkzeugen (z. B. Schemathesis); die Tests prüfen die Pflichtfelder aus `openapi.yaml` manuell.
+- In `measurements` fehlt die Spalte `group_name`; verwenden zwei Gruppen dieselbe `sensor_id`, werden ihre Messwerte im Dashboard vermischt.
+- Kein abgesicherter Fernzugriff auf die HTTP-API (siehe [Netzwerk und Sicherheit](#9-netzwerk-und-sicherheit)).
+
 ## 1. Projektüberblick
 
 Das Projekt erfasst Temperatur und relative Luftfeuchtigkeit über einen DHT11 am Raspberry Pi Pico W. Der Pico verbindet sich mit einem WLAN, versieht die Messwerte mit UTC-Zeitstempeln und überträgt sie an einen MQTT-Broker. Eine HTTP-API auf dem Pico ermöglicht das Auslesen des Gerätestatus sowie das Ändern des Messintervalls während der Laufzeit.
@@ -48,62 +75,67 @@ Der Pico verwendet außerdem NTP zur Ermittlung von UTC-Zeitstempeln. Der MQTT-B
 ## 3. Repository-Struktur
 
 ```text
-MCI_IIoT_pico/
+MECH-M-3-IIoT/
 ├── README.md                       # Projektübersicht (diese Datei)
 ├── .gitignore                      # Ausnahmen für Git
 ├── Termin_1_MQTT/
 │   ├── README.md
-│   ├── code.py                      # Dokumentierter Pico-Firmwarestand
-│   └── settings.toml               # Konfiguration ohne Zugangsdaten
+│   ├── code.py                      # Pico-Firmware (identisch mit Termin 2)
+│   └── settings.toml               # Konfiguration (identisch mit Termin 2)
 ├── Termin_2_Netzwerke/
 │   ├── README.md
-│   ├── code.py                      # Firmware mit HTTP-API
-│   ├── settings.toml
+│   ├── code.py                      # Aktuelle Firmware mit HTTP-API
+│   ├── settings.toml               # Konfiguration, Zugangsdaten nur als Platzhalter
 │   └── tests/
 │       └── test_http_api.py        # 17 pytest-Testdurchläufe
-└── Termin_3_Cloud/
-    ├── README.md
-    ├── mqtt_receiver.py
-    ├── dashboard.py
-    ├── settings.toml
-    ├── requirements.txt
-    ├── Dockerfile
-    ├── compose.yaml
-    └── .dockerignore
+├── Termin_3_Cloud/
+│   ├── README.md
+│   ├── compose.yaml                # Docker-Compose-Datei der Cloud-Lösung
+│   ├── .env.example                # Vorlage für .env (MQTT-Zugangsdaten)
+│   ├── mqtt_receiver.py
+│   ├── dashboard.py
+│   ├── settings.toml
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   └── .dockerignore
+├── docs/                           # Kursunterlagen und Spezifikationen (openapi.yaml, asyncapi.yaml)
+└── src/                            # Firmware-Vorlagen des Kurses; lib/toml.py wird auf den Pico kopiert
 ```
 
-**Nur lokal, nicht in Git:** `Secrets.py`, `.env`, virtuelle Python-Umgebungen sowie der Ordner `Termin_3_Cloud/data/` mit CSV- und SQLite-Dateien.
+**Wo liegt was?** Die Firmware liegt in `Termin_2_Netzwerke/code.py`, die HTTP-API-Tests in `Termin_2_Netzwerke/tests/` und die Container-Lösung in `Termin_3_Cloud/` (Compose-Datei: `Termin_3_Cloud/compose.yaml`). Die Firmware folgt der Klassenstruktur der Kursvorlage `src/raspi_firmware/code.py`; die Vorlage selbst liegt unverändert unter `src/`. Von dort wird nur `src/raspi_firmware/lib/toml.py` auf den Pico kopiert.
 
-Die Firmware für Termin 1 und 2 kann teilweise dieselben später erweiterten Funktionen enthalten. Für den tatsächlichen Betrieb auf dem Pico ist jeweils **eine** `code.py` auf dem Laufwerk `CIRCUITPY` aktiv.
+**Nur lokal, nicht in Git:** echte WLAN-/MQTT-Passwörter (nur in der `settings.toml` auf dem Pico), `.env`, virtuelle Python-Umgebungen sowie der Ordner `Termin_3_Cloud/data/` mit CSV- und SQLite-Dateien.
+
+`code.py` und `settings.toml` in `Termin_1_MQTT/` und `Termin_2_Netzwerke/` sind identisch. Auf den Pico wird die Fassung aus `Termin_2_Netzwerke/` kopiert.
 
 ## 4. Hardware und Voraussetzungen
 
 - Raspberry Pi Pico W mit CircuitPython
-- DHT11, angeschlossen an **GP22**
+- DHT11 mit 10 kΩ Pull-up: VCC an Pin 36 (3V3), DATA an Pin 29 (GP22), GND an Pin 28 (Details: [Termin 1](Termin_1_MQTT/README.md#3-hardware-und-software))
 - WLAN mit Zugang zum externen MQTT-Broker
-- Passende CircuitPython-Bibliotheken (`adafruit_dht`, `adafruit_ntp`, `adafruit_minimqtt` sowie deren Abhängigkeiten)
+- Passende CircuitPython-Bibliotheken (`adafruit_dht`, `adafruit_ntp`, `adafruit_minimqtt`, `adafruit_connection_manager`, `adafruit_ticks`) und `toml.py` aus `src/raspi_firmware/lib/`
 - Für API-Tests: Python 3 und `pytest` auf dem Computer
 - Für die Cloud-Anwendung: Docker Engine / Docker Desktop mit Docker Compose
 
 ## 5. Pico W einrichten
 
 1. CircuitPython auf dem Pico W installieren und das Laufwerk `CIRCUITPY` öffnen.
-2. Die aktuelle Firmware (`Termin_2_Netzwerke/code.py`) und die passende `settings.toml` in das Stammverzeichnis von `CIRCUITPY` kopieren.
-3. Die benötigten CircuitPython-Bibliotheken in `CIRCUITPY/lib/` bereitstellen.
-4. Im Stammverzeichnis von `CIRCUITPY` eine **lokale** `Secrets.py` mit den eigenen Zugangsdaten anlegen:
+2. Die aktuelle Firmware (`Termin_2_Netzwerke/code.py`) und `Termin_2_Netzwerke/settings.toml` in das Stammverzeichnis von `CIRCUITPY` kopieren.
+3. Die benötigten CircuitPython-Bibliotheken und `src/raspi_firmware/lib/toml.py` nach `CIRCUITPY/lib/` kopieren.
+4. In der `settings.toml` **auf dem Pico** die Zugangsdaten für das vorhandene WLAN und den Broker eintragen:
 
-   ```python
-   WIFI_SSID = "DEIN_WLAN"
-   WIFI_PASSWORD = "DEIN_WLAN_PASSWORT"
-   MQTT_USERNAME = "DEIN_MQTT_BENUTZERNAME"
-   MQTT_PASSWORD = "DEIN_MQTT_PASSWORT"
+   ```toml
+   wifi_ssid = "DEIN_WLAN"              # nur 2,4-GHz-Netze
+   wifi_password = "DEIN_WLAN_PASSWORT"
+   mqtt_username = "bobm"
+   mqtt_password = "In Vorlesung erfragen"
    ```
 
-5. Den Pico starten und auf der seriellen Konsole die WLAN-Verbindung, IP-Adresse und MQTT-Verbindung prüfen.
+5. Den Pico starten und auf der seriellen Konsole (115200 Baud) die WLAN-Verbindung, IP-Adresse und MQTT-Verbindung prüfen. Die Onboard-LED blinkt, solange das WLAN nicht verbunden ist, und leuchtet bei bestehender MQTT-Verbindung.
 
-**Wichtig:** Die Groß-/Kleinschreibung der Datei `Secrets.py` und der Variablennamen muss zu `import Secrets` im Pico-Code passen. Diese Datei niemals committen.
+**Wichtig:** Die echten Zugangsdaten nur in die Kopie auf `CIRCUITPY` eintragen. Die `settings.toml` im Repository enthält Platzhalter und darf nicht mit echten Passwörtern committet werden.
 
-Die nicht geheimen Einstellungen wie `device_id`, MQTT-Topics, Sensorpin und Messintervall werden über die Pico-`settings.toml` geladen. Der Startwert für `reading_interval_seconds` beträgt gemäß der umgesetzten HTTP-API mindestens **2** (Ganzzahl).
+Alle Einstellungen (Zugangsdaten, `device_id`, MQTT-Topics, Sensorpin, Messintervall) werden beim Start aus der Pico-`settings.toml` geladen. Der Startwert für `reading_interval_seconds` beträgt gemäß der umgesetzten HTTP-API mindestens **2** (Ganzzahl).
 
 Weitere Details: [Termin 1](Termin_1_MQTT/README.md) und [Termin 2](Termin_2_Netzwerke/README.md).
 
@@ -124,7 +156,11 @@ Beispiel (Pico-IP gegebenenfalls anpassen):
 curl.exe http://172.20.10.5/status
 ```
 
-Die API orientiert sich an der verbindlichen **OpenAPI-Spezifikation 1.2.0**. Ungültige Konfigurationswerte werden mit HTTP 400 abgewiesen. Das Intervall muss eine Ganzzahl von mindestens 2 Sekunden sein. Änderungen über `POST /config` werden derzeit **nicht dauerhaft** in `settings.toml` gespeichert und gehen bei einem Neustart verloren.
+Die API orientiert sich an der verbindlichen **OpenAPI-Spezifikation 1.2.0**. Ungültige Konfigurationswerte werden mit HTTP 400 abgewiesen. Das Intervall muss eine Ganzzahl von mindestens 2 Sekunden sein. Änderungen über `POST /config` gelten sofort. Anschließend versucht die Firmware, sie in `settings.toml` zu speichern; ist `CIRCUITPY` schreibgeschützt (Standard), meldet die Antwort `"saved": false` mit `"save_error"`, und nach einem Neustart gilt wieder der alte Wert.
+
+```bash
+curl -X POST http://172.20.10.5/config -H "Content-Type: application/json" -d '{"reading_interval_seconds": 10}'
+```
 
 Automatisierte Tests aus dem Repository-Hauptordner ausführen:
 
@@ -133,25 +169,35 @@ python -m pip install pytest
 python -m pytest .\Termin_2_Netzwerke\tests\test_http_api.py -v
 ```
 
-**Letzter bestätigter Testlauf:** 17 von 17 `pytest`-Tests bestanden (10.11.2026, realer Pico). Der Computer muss den Pico über das WLAN erreichen können. In der Testdatei ist eine Beispiel-IP hinterlegt; alternativ kann `PICO_BASE_URL` gesetzt werden.
+**Letzter bestätigter Testlauf:** 17 von 17 `pytest`-Tests bestanden (10.11.2026, realer Pico, Firmware vor dem Umbau auf die Klassenstruktur; TODO: mit der aktuellen Firmware wiederholen). Der Computer muss den Pico über das WLAN erreichen können. In der Testdatei ist eine Beispiel-IP hinterlegt; alternativ kann `PICO_BASE_URL` gesetzt werden.
 
 ## 7. Cloud-Anwendung mit Docker Compose starten (Termin 3)
 
-Die Cloud-Anwendung benötigt MQTT-Zugangsdaten in einer lokalen Datei `Termin_3_Cloud/.env`:
+**Voraussetzungen:** Git und Docker Desktop (bzw. Docker Engine mit Compose-Plugin). Der Rechner braucht ausgehenden Zugriff auf den Broker `158.180.44.197:1883`.
 
-```dotenv
-MQTT_USERNAME=DEIN_MQTT_BENUTZERNAME
-MQTT_PASSWORD=DEIN_MQTT_PASSWORT
-```
-
-Die Datei bleibt außerhalb von Git. Die Broker-Adresse, Topic-Wildcards und Pfade stehen in `Termin_3_Cloud/settings.toml`.
-
-Im Ordner `Termin_3_Cloud` ausführen:
+Vom Klonen bis zum laufenden System (PowerShell):
 
 ```powershell
+git clone https://github.com/Witly429/MECH-M-3-IIoT.git
+cd MECH-M-3-IIoT\Termin_3_Cloud
+Copy-Item .env.example .env
+notepad .env
 docker compose up -d --build
 docker compose ps
 ```
+
+Unter Linux/macOS statt `Copy-Item` bzw. `notepad`: `cp .env.example .env` und einen beliebigen Editor verwenden.
+
+In der `.env` das MQTT-Passwort eintragen (Benutzername `bobm` ist vorbelegt):
+
+```dotenv
+MQTT_USERNAME=bobm
+MQTT_PASSWORD=DEIN_MQTT_PASSWORT
+```
+
+Die `.env` steht in `.gitignore` und bleibt außerhalb von Git. Ohne `.env` bricht `docker compose up` mit „env file not found“ ab. Die Broker-Adresse, Topic-Wildcards und Pfade stehen in `Termin_3_Cloud/settings.toml`.
+
+`docker compose ps` muss die Dienste `mqtt_receiver` und `dashboard` als `running` anzeigen.
 
 Dashboard im Browser öffnen: **http://localhost:8501**
 
@@ -192,11 +238,11 @@ Das Dashboard zeigt die Sensorübersicht und die letzte Aktivität, erlaubt die 
 
 Die Geräte müssen entsprechend den lokalen Firewall- und WLAN-Regeln erreichbar sein. Die HTTP-API verwendet **kein TLS und keine Authentifizierung** und sollte nicht ungeschützt ins Internet freigegeben werden. Auch das hier verwendete MQTT-Setup auf Port 1883 ist ohne zusätzliche TLS-Konfiguration unverschlüsselt.
 
-Vor einem öffentlichen GitHub-Push sicherstellen, dass **keine Passwörter, Tokens, `.env`-, `Secrets.py`- oder Messdaten-Dateien** im Repository oder in seiner Git-Historie enthalten sind.
+Vor einem öffentlichen GitHub-Push sicherstellen, dass **keine Passwörter (auch nicht in `settings.toml`), Tokens, `.env`- oder Messdaten-Dateien** im Repository oder in seiner Git-Historie enthalten sind.
 
 ## 10. Bekannte Grenzen
 
-- Die HTTP-Konfiguration wird nur während der Laufzeit geändert; ein Neustart lädt erneut `settings.toml`.
+- Ohne beschreibbares `CIRCUITPY` gilt eine Änderung über `POST /config` nur bis zum nächsten Neustart.
 - Die HTTP-API ist lokal erreichbar; ein abgesicherter Fernzugriff (z. B. VPN) ist nicht implementiert.
 - In der aktuellen Tabelle `measurements` ist kein `group_name` gespeichert. Falls verschiedene Gruppen dieselbe `sensor_id` und denselben `sensor_type` verwenden, könnten die Messwerte in der Analyse vermischt werden.
 - Der Dashboard-Gerätestatus kombiniert MQTT-Status und Zeit seit dem letzten Messwert. Diese Heuristik ersetzt keine kontinuierliche Ende-zu-Ende-Erreichbarkeitsprüfung.

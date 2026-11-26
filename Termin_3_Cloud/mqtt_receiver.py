@@ -363,12 +363,13 @@ def save_status(group_name, data):
         return
 
     # Gerätekennung auslesen.
-    # Falls keine gültige Kennung vorhanden ist,
-    # wird in der Datenbank NULL gespeichert.
+    # sensor_id ist laut asyncapi.yaml optional. Fehlt sie,
+    # wird wie bei den Messwerten der Gruppenname verwendet,
+    # damit das Dashboard Status und Messwerte zuordnen kann.
     sensor_id = data.get("sensor_id")
 
-    if not isinstance(sensor_id, str):
-        sensor_id = None
+    if not isinstance(sensor_id, str) or not sensor_id:
+        sensor_id = group_name
 
     # Aktuellen Empfangszeitpunkt bestimmen.
     now = datetime.now(timezone.utc).isoformat()
@@ -449,6 +450,22 @@ def on_connect(client, userdata, flags, reason_code, properties):
 # ============================================================
 
 def on_message(client, userdata, msg):
+    """
+    Einstiegspunkt für eingehende MQTT-Nachrichten.
+
+    Eine Ausnahme in diesem Callback würde loop_forever()
+    und damit den Container beenden. Deshalb werden hier
+    alle verbleibenden Fehler abgefangen und protokolliert.
+    """
+
+    try:
+        handle_message(msg)
+
+    except Exception as error:
+        print("Fehler bei Nachricht auf", msg.topic, ":", repr(error))
+
+
+def handle_message(msg):
     """
     Verarbeitet eingehende MQTT-Nachrichten.
 
@@ -565,6 +582,13 @@ def on_message(client, userdata, msg):
         try:
             # Sensortyp aus dem MQTT-Topic extrahieren.
             sensor_type = topic_parts[4]
+
+            # sensor_id ist laut asyncapi.yaml optional. Fehlt sie,
+            # wird der Gruppenname als Gerätekennung verwendet.
+            sensor_id = data.get("sensor_id")
+
+            if not isinstance(sensor_id, str) or not sensor_id:
+                data["sensor_id"] = group_name
 
             # Messwert in der SQLite-Datenbank speichern.
             save_to_database(data, sensor_type)

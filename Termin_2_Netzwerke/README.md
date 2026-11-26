@@ -19,7 +19,7 @@ In Termin 2 wird die MQTT-Sensoranwendung aus Termin 1 um eine lokale **HTTP-API
 - Integration von HTTP, MQTT und Sensormessung in der Pico-Hauptschleife
 - Automatisierte Tests mit `pytest`
 
-**Testergebnis:** Die **17 automatisierten Testfälle** wurden am 10.11.2026 vom Projektteam gegen den realen Pico W ausgeführt und waren **alle erfolgreich** (`17 passed`). Dieses Ergebnis bezieht sich auf die vorhandenen Tests und ersetzt keine vollständige, automatisierte OpenAPI-Schemaprüfung.
+**Testergebnis:** Die **17 automatisierten Testfälle** wurden am 10.11.2026 vom Projektteam gegen den realen Pico W ausgeführt und waren **alle erfolgreich** (`17 passed`). TODO: nach dem Umbau der Firmware auf die Klassenstruktur der Vorlage erneut am Pico ausführen und Datum aktualisieren. Das Ergebnis ersetzt keine vollständige, automatisierte OpenAPI-Schemaprüfung.
 
 ## 2. Systemarchitektur
 
@@ -48,19 +48,20 @@ Der HTTP-Server wurde in CircuitPython direkt mit `socketpool` umgesetzt. Er lä
 ## 3. Dateien im Repository
 
 ```text
-MCI_IIoT_pico/
+MECH-M-3-IIoT/
 ├── .gitignore
 ├── Termin_1_MQTT/
 ├── Termin_2_Netzwerke/
 │   ├── code.py                 # Pico-Firmware: MQTT, DHT11 und HTTP-API
-│   ├── settings.toml           # Konfiguration ohne Zugangsdaten
+│   ├── settings.toml           # Konfiguration mit Platzhaltern für Zugangsdaten
 │   ├── tests/
 │   │   └── test_http_api.py    # Automatisierte HTTP-API-Tests
 │   └── README.md               # Diese Dokumentation
-└── Termin_3_Cloud/
+├── Termin_3_Cloud/
+└── src/raspi_firmware/lib/toml.py  # TOML-Parser aus der Kursvorlage (wird auf den Pico kopiert)
 ```
 
-**Nicht im Git-Repository speichern:** `Secrets.py`, `.env`, WLAN- oder MQTT-Passwörter und lokale Messdaten. Die produktiven Zugangsdaten werden auf dem Pico in einer separaten, nicht versionierten Datei `Secrets.py` hinterlegt.
+**Nicht im Git-Repository speichern:** echte WLAN- oder MQTT-Passwörter, `.env` und lokale Messdaten. Die `settings.toml` im Repository enthält nur Platzhalter; die echten Zugangsdaten stehen ausschließlich in der Kopie auf dem Laufwerk `CIRCUITPY`.
 
 ## 4. Hardware und Software
 
@@ -75,41 +76,33 @@ MCI_IIoT_pico/
 | `adafruit_ntp` | UTC-Uhrzeit beziehen |
 | Python 3 und `pytest` auf dem Laptop | Automatisierte API-Tests |
 
-Die zusätzlichen CircuitPython-Bibliotheken und ihre Abhängigkeiten müssen passend zur installierten CircuitPython-Version auf dem Pico im Verzeichnis `CIRCUITPY/lib/` liegen.
+Die zusätzlichen CircuitPython-Bibliotheken und ihre Abhängigkeiten müssen passend zur installierten CircuitPython-Version auf dem Pico im Verzeichnis `CIRCUITPY/lib/` liegen. Dazu kommt `toml.py` aus `src/raspi_firmware/lib/`. Die vollständige Liste steht in [Termin 1, Abschnitt 4](../Termin_1_MQTT/README.md#4-dateien-auf-dem-pico).
 
 ## 5. Einrichtung und Konfiguration
 
 1. CircuitPython auf dem Pico W installieren.
-2. `code.py` und die **bereinigte** `settings.toml` aus `Termin_2_Netzwerke/` in das Stammverzeichnis des Laufwerks `CIRCUITPY` kopieren.
-3. Die benötigten Bibliotheken in `CIRCUITPY/lib/` bereitstellen.
-4. Direkt neben `code.py` eine lokale `Secrets.py` mit WLAN- und MQTT-Zugangsdaten anlegen.
+2. `code.py` und `settings.toml` aus `Termin_2_Netzwerke/` in das Stammverzeichnis des Laufwerks `CIRCUITPY` kopieren.
+3. Die benötigten Bibliotheken und `toml.py` in `CIRCUITPY/lib/` bereitstellen.
+4. In der `settings.toml` **auf dem Pico** `wifi_ssid`, `wifi_password` und `mqtt_password` eintragen.
 5. Pico und Test-Laptop mit demselben erreichbaren WLAN verbinden.
 6. Die serielle Ausgabe kontrollieren. Sie zeigt unter anderem die IP-Adresse des Pico und den Start des HTTP-Servers auf Port 80 an.
 
-### Zugangsdaten (`Secrets.py`)
-
-Die Datei ist **nur lokal auf dem Pico** erforderlich und darf nicht committed werden:
-
-```python
-WIFI_SSID = "DEIN_WLAN"
-WIFI_PASSWORD = "DEIN_WLAN_PASSWORT"
-MQTT_USERNAME = "DEIN_MQTT_BENUTZERNAME"
-MQTT_PASSWORD = "DEIN_MQTT_PASSWORT"
-```
-
-Die Firmware verwendet `import Secrets`. Groß- und Kleinschreibung der Variablennamen müssen daher genau stimmen.
-
 ### Einstellungen (`settings.toml`)
 
-Die Firmware liest die Konfiguration beim Start mit `os.getenv()` ein. Für Termin 2 ist insbesondere dieser Parameter wichtig:
+Die Firmware liest die Konfiguration beim Start über `lib/toml.py` ein (Klasse `ConfigManager`). Darin stehen auch die WLAN- und MQTT-Zugangsdaten, im Repository nur als Platzhalter:
 
 ```toml
+wifi_ssid = "DEIN_WLAN"
+wifi_password = "DEIN_WLAN_PASSWORT"
+mqtt_password = "In Vorlesung erfragen"
 reading_interval_seconds = 2
 ```
 
-Der Wert muss eine **Ganzzahl ab 2 Sekunden** sein. Weitere Einstellungen umfassen Gerätekennung, Sensor-Pin, Broker, MQTT-Topics, Statusmeldungen und Keep-Alive. Die verwendete Konfigurationsdatei im Repository darf keine Zugangsdaten enthalten.
+`reading_interval_seconds` muss eine **Ganzzahl ab 2 Sekunden** sein. Weitere Einstellungen umfassen Gerätekennung, Sensor-Pin, Broker, MQTT-Topics, Statusmeldungen und Keep-Alive.
 
-**Wichtig:** `POST /config` ändert das Intervall nur **im Arbeitsspeicher**. Nach einem Neustart gilt wieder der Wert aus `settings.toml`. Eine dauerhafte Speicherung per HTTP ist nicht implementiert und wird für die Grundanforderung nicht vorausgesetzt.
+### Speichern der Konfiguration
+
+`POST /config` übernimmt das neue Intervall **sofort im laufenden Betrieb** und versucht danach, es mit `ConfigManager.save_settings()` in `settings.toml` zu speichern. Standardmäßig ist das Laufwerk `CIRCUITPY` für den Pico schreibgeschützt; das Speichern scheitert dann mit einem `OSError`. Dieser Fehler wird in der Antwort gemeldet (`"saved": false` und `"save_error"`) und in der seriellen Konsole ausgegeben. Nach einem Neustart gilt in diesem Fall wieder der Wert aus `settings.toml`. Ein dauerhaftes Speichern per `boot.py` ist nicht umgesetzt.
 
 ## 6. HTTP-API
 
@@ -165,7 +158,24 @@ $body = @{ reading_interval_seconds = 5 } | ConvertTo-Json
 Invoke-RestMethod -Uri "http://172.20.10.5/config" -Method Post -ContentType "application/json" -Body $body
 ```
 
-Anschließend kann das neue Intervall mit `GET /config` überprüft werden.
+Mit `curl` (in PowerShell `curl.exe` verwenden):
+
+```bash
+curl -X POST http://172.20.10.5/config -H "Content-Type: application/json" -d '{"reading_interval_seconds": 5}'
+```
+
+Beispielantwort bei schreibgeschütztem `CIRCUITPY`:
+
+```json
+{
+  "device_id": "pico-hvw-resch-jacobs-doleschel-01",
+  "reading_interval_seconds": 5,
+  "saved": false,
+  "save_error": "settings.toml konnte nicht gespeichert werden: OSError(30, ...)"
+}
+```
+
+Anschließend kann das neue Intervall mit `GET /config` überprüft werden. Der Sensor sendet ab sofort im neuen Intervall.
 
 **Validierung gemäß OpenAPI 1.2.0:** Nur ganze Zahlen von mindestens `2` werden akzeptiert. Beispiele:
 
@@ -175,11 +185,12 @@ Anschließend kann das neue Intervall mit `GET /config` überprüft werden.
 | `1`, `0`, `-5` | `400 Bad Request` |
 | `2.5`, `"5"`, `true`, `null` | `400 Bad Request` |
 | Fehlendes Feld oder fehlerhaftes JSON | `400 Bad Request` |
+| Zusätzliche Felder, z. B. `device_id` | `400 Bad Request` |
 
 Eine fehlgeschlagene Konfigurationsanfrage liefert beispielsweise:
 
 ```json
-{"error": "Ungueltige Konfiguration"}
+{"error": "reading_interval_seconds muss eine Ganzzahl >= 2 sein"}
 ```
 
 Die Gerätekennung `device_id` kann nicht über diesen Endpunkt geändert werden.
@@ -204,9 +215,6 @@ Beispielantwort (Werte zur Veranschaulichung):
     "unit": "°C"
   },
   "last_humidity_percent": 46,
-  "last_temperature": 23.2,
-  "last_humidity": 46,
-  "last_timestamp": "2026-11-10T13:18:53Z",
   "reading_interval_seconds": 2
 }
 ```
@@ -222,7 +230,7 @@ Die ersten sechs Felder entsprechen den Pflichtfeldern der OpenAPI-Spezifikation
 | `last_telemetry` | Letzte Temperaturmessung mit UTC-Zeitstempel und Einheit `°C` |
 | `last_humidity_percent` | Letzte gemessene relative Luftfeuchtigkeit |
 
-Vor der ersten erfolgreichen Messung können `last_telemetry` und `last_humidity_percent` den Wert `null` haben. Die übrigen Felder (`last_temperature`, `last_humidity`, `last_timestamp`, `reading_interval_seconds`) sind zusätzliche Informationen zur Kompatibilität und Diagnose.
+Vor der ersten erfolgreichen Messung können `last_telemetry` und `last_humidity_percent` den Wert `null` haben. `last_telemetry` ist die letzte **erfolgreich gesendete** Temperaturmessung. Das Feld `reading_interval_seconds` ist eine zusätzliche Information, die laut `openapi.yaml` erlaubt ist.
 
 ## 7. Automatisierte Tests mit `pytest`
 
@@ -238,7 +246,7 @@ Alternativ kann eine vorhandene Python-Umgebung benutzt werden, in der `pytest` 
 
 ### Tests starten
 
-Im Hauptverzeichnis `MCI_IIoT_pico`:
+Im Hauptverzeichnis des Repositorys (`MECH-M-3-IIoT`):
 
 ```powershell
 python -m pytest .\Termin_2_Netzwerke\tests\test_http_api.py -v
@@ -285,14 +293,15 @@ Der Test `test_post_config` stellt das ursprüngliche Messintervall in einem `fi
 
 ## 8. Technische Umsetzung
 
+- Die Firmware folgt der Struktur der Kursvorlage `src/raspi_firmware/code.py`; die HTTP-API steckt in der Klasse `WebServer` (`start()`, `poll()`, `_handle_get_request()`, `_handle_post_request()`).
 - HTTP-Listen-Socket auf `0.0.0.0:80`, bereitgestellt über `socketpool`.
 - `accept()` verwendet einen nicht blockierenden Socket, damit die Hauptschleife nicht dauerhaft auf einen HTTP-Client wartet.
+- `loop()` von MiniMQTT wartet bis zu einer Sekunde auf eingehende Nachrichten. Da nichts abonniert ist, wird es nur alle 10 Sekunden für das Keep-Alive aufgerufen. HTTP-Anfragen werden dadurch in der Regel ohne Verzögerung beantwortet.
 - `SO_REUSEADDR` und ein verzögerter erneuter Startversuch helfen bei Socket-Problemen nach einem Neustart.
 - HTTP-Header und Request-Body werden getrennt eingelesen. Die Implementierung berücksichtigt `Content-Length` und in mehreren Paketen eintreffende Anfragen.
-- Header und Body sind auf 4096 beziehungsweise 2048 Bytes begrenzt.
+- Header und Body sind auf 4096 beziehungsweise 2048 Bytes begrenzt. Eine kaputte Anfragezeile oder `Content-Length` wird mit `400` beantwortet.
 - Client-Verbindungen werden nach der Bearbeitung geschlossen.
-- `server.poll()` wird nach der Korrektur in jedem Durchlauf der Hauptschleife unabhängig vom MQTT-Fehlerzweig aufgerufen.
-- Sensorwerte werden weiterhin gemäß `SEND_INTERVAL` gemessen und über MQTT veröffentlicht.
+- Das Messintervall wird in jedem Schleifendurchlauf aus dem `ConfigManager` gelesen; eine Änderung über `POST /config` gilt daher sofort.
 
 Die Firmware und der HTTP-Server werden im selben CircuitPython-Prozess ausgeführt. Die Verarbeitung ist nicht parallel; längere Netzwerkoperationen können daher die Reaktionszeit beeinflussen.
 
@@ -332,7 +341,7 @@ Auch die im Projekt verwendete MQTT-Verbindung über TCP-Port 1883 ist nicht TLS
 | `400 Bad Request` bei `/config` | Intervall fehlt, ist kleiner als 2, keine Ganzzahl oder JSON fehlerhaft |
 | `pytest` nicht gefunden | Richtige virtuelle Umgebung aktivieren oder `python -m pip install pytest` |
 | API im Hotspot erreichbar, aber nicht im Standortnetz | Firewall, VLANs oder Client Isolation überprüfen |
-| Messintervall nach Neustart zurückgesetzt | Erwartetes Verhalten: HTTP-Änderungen werden nicht persistent gespeichert |
+| Messintervall nach Neustart zurückgesetzt | Erwartetes Verhalten bei schreibgeschütztem `CIRCUITPY` (`"saved": false` in der Antwort) |
 
 ## 11. Projektstand und Grenzen
 
@@ -340,12 +349,12 @@ Auch die im Projekt verwendete MQTT-Verbindung über TCP-Port 1883 ist nicht TLS
 
 **Bewusste Einschränkungen:**
 
-- Die Konfiguration wird über HTTP nur zur Laufzeit geändert.
+- Die Konfiguration wird über HTTP sofort geändert; dauerhaft gespeichert wird sie nur, wenn `CIRCUITPY` für den Pico beschreibbar ist (kein `boot.py` umgesetzt).
 - Die HTTP-API verfügt weder über TLS noch über Authentifizierung.
 - Die Tests verwenden `pytest`, kein automatisches OpenAPI-Schema-Testwerkzeug wie Schemathesis.
 - Ein vollständiger Sicherheitstest oder Belastungstest wurde nicht durchgeführt.
 
-**Vor der endgültigen Git-Abgabe noch prüfen:** Die *aktualisierte* `code.py`, die bereinigte `settings.toml`, diese README und die aktuelle `tests/test_http_api.py` müssen im selben Repository-Stand liegen. Die lokal getestete Firmware auf dem Pico darf nicht mit einer älteren Git-Kopie verwechselt werden.
+**Vor der endgültigen Git-Abgabe noch prüfen:** In der `settings.toml` im Repository dürfen nur Platzhalter stehen, keine echten WLAN- oder MQTT-Passwörter.
 
 ## 12. Referenzen
 

@@ -90,62 +90,23 @@ Für Messwerte vom eigenen Gerät zusätzlich:
 
 ## 6. Pico W vorbereiten
 
-Der Pico W wird unabhängig von Docker konfiguriert. Auf dem Laufwerk `CIRCUITPY` liegen mindestens `code.py`, `settings.toml`, die benötigten Bibliotheken in `lib/` und eine **lokale** Datei `Secrets.py`.
+Der Pico W wird unabhängig von Docker konfiguriert. Die vollständige Anleitung (Verkabelung, CircuitPython, Bibliotheken) steht in [Termin 1](../Termin_1_MQTT/README.md#5-einrichtung-des-pico-w). Kurzfassung:
 
-### 6.1 Zugangsdaten in `Secrets.py`
+1. `code.py` und `settings.toml` aus `Termin_2_Netzwerke/` sowie die Bibliotheken (inkl. `toml.py` aus `src/raspi_firmware/lib/`) auf `CIRCUITPY` kopieren.
+2. In der `settings.toml` **auf dem Pico** die Zugangsdaten eintragen (im Repository stehen nur Platzhalter):
 
-Die Datei `Secrets.py` enthält Python-Zuweisungen mit **großgeschriebenen** Variablennamen:
+   ```toml
+   wifi_ssid = "DEIN_WLAN"
+   wifi_password = "DEIN_WLAN_PASSWORT"
+   mqtt_username = "bobm"
+   mqtt_password = "In Vorlesung erfragen"
+   ```
 
-```python
-WIFI_SSID = "MEIN_WLAN"
-WIFI_PASSWORD = "MEIN_WLAN_PASSWORT"
-MQTT_USERNAME = "MEIN_MQTT_BENUTZERNAME"
-MQTT_PASSWORD = "MEIN_MQTT_PASSWORT"
-```
+3. Pico neu starten (bzw. `code.py` speichern, um den Auto-Reload auszulösen).
+4. Über die serielle Konsole prüfen, ob WLAN- und MQTT-Verbindung hergestellt werden.
+5. Kontrollieren, ob Temperatur-, Feuchtigkeits- und Statusmeldungen beim Broker ankommen.
 
-Die Datei `code.py` verwendet dazu:
-
-```python
-import Secrets
-
-WIFI_SSID = Secrets.WIFI_SSID
-WIFI_PASSWORD = Secrets.WIFI_PASSWORD
-MQTT_USER = Secrets.MQTT_USERNAME
-MQTT_PASSWORD = Secrets.MQTT_PASSWORD
-```
-
-**Wichtig:** Die Schreibweise muss übereinstimmen; CircuitPython/Python unterscheidet Groß- und Kleinschreibung. `Secrets.py` darf wegen der Zugangsdaten **nicht in Git committed** werden. Falls die Datei in einem lokalen Projektordner liegt, muss sie von `.gitignore` erfasst werden.
-
-### 6.2 Geräteeinstellungen in `settings.toml`
-
-Die vorhandene Pico-Konfiguration enthält unter anderem folgende Werte (Ausschnitt, weitere Parameter können vorhanden sein):
-
-```toml
-device_id = "temp-hvw-resch-jacobs-doleschel-01"
-names = "hvw-resch-jacobs-doleschel"
-location = "Innsbruck"
-
-broker_address = "158.180.44.197"
-broker_port = 1883
-mqtt_keep_alive = 60
-
-telemetry_topic = "iiot/group/hvw-resch-jacobs-doleschel/sensor/temperature/state"
-humidity_topic = "iiot/group/hvw-resch-jacobs-doleschel/sensor/humidity/state"
-status_topic = "iiot/group/hvw-resch-jacobs-doleschel/status"
-
-reading_interval_seconds = 1
-sensor_pin = 22
-sensor_unit = "°C"
-```
-
-Die Werte können an das eigene Gerät bzw. die eigene Gruppe angepasst werden. `settings.toml` auf dem Pico ist **nicht identisch** mit der nachfolgend beschriebenen Cloud-`settings.toml`.
-
-### 6.3 Pico starten und prüfen
-
-1. `code.py`, `settings.toml`, `Secrets.py` und die benötigten Bibliotheken auf `CIRCUITPY` bereitstellen.
-2. Pico neu starten (bzw. `code.py` speichern, um den Auto-Reload auszulösen).
-3. Über die serielle Konsole prüfen, ob WLAN- und MQTT-Verbindung hergestellt werden.
-4. Kontrollieren, ob Temperatur-, Feuchtigkeits- und Statusmeldungen beim Broker ankommen.
+`settings.toml` auf dem Pico ist **nicht identisch** mit der nachfolgend beschriebenen Cloud-`settings.toml`.
 
 Die Pico-Anwendung bietet zusätzlich eine lokale HTTP-API (`/`, `/config`, `/status`), die nur innerhalb des erreichbaren lokalen Netzwerks zugänglich ist. Für die Geräteübersicht des Cloud-Dashboards wird **das MQTT-Statustopic** verwendet, nicht der HTTP-Endpunkt.
 
@@ -155,7 +116,13 @@ Alle folgenden Befehle werden **im Ordner `Termin_3_Cloud`** ausgeführt.
 
 ### 7.1 `.env` erstellen
 
-Lege im gleichen Ordner wie `compose.yaml` die Datei `.env` an:
+Die Vorlage `.env.example` in `.env` kopieren und das Passwort eintragen:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Inhalt der `.env`:
 
 ```dotenv
 MQTT_USERNAME=MEIN_MQTT_BENUTZERNAME
@@ -192,8 +159,6 @@ Die `.gitignore` im Repository-Stamm sollte mindestens Folgendes enthalten:
 
 ```gitignore
 **/.env
-**/Secrets.py
-**/secrets.py
 **/.venv/
 **/__pycache__/
 **/.pytest_cache/
@@ -340,6 +305,8 @@ Der Empfänger speichert Messwerte in `data/sensor_data.db` und protokolliert si
 | `status` | Letzter Status |
 | `last_status_at` | Empfangszeitpunkt der Statusmeldung |
 
+**Fehlende `sensor_id`:** Laut `asyncapi.yaml` ist `sensor_id` optional. Fehlt sie in einer Mess- oder Statusnachricht, verwendet der Empfänger den Gruppennamen aus dem Topic als Gerätekennung. Nachrichten ohne `timestamp`, `value` oder `unit` sowie nicht numerische Werte werden protokolliert und verworfen; sie beenden den Empfänger nicht.
+
 **Hinweis zur aktuellen Datenstruktur:** In `measurements` wird der Gruppenname derzeit nicht als eigene Spalte gespeichert. Falls zwei Gruppen dieselbe `sensor_id` verwenden, können Messwerte bei einer rein ID-basierten Auswertung nicht eindeutig auseinandergehalten werden. Für den produktiven Mehrgruppenbetrieb sollte die Kombination aus Gruppe, Geräte-ID und Sensortyp eindeutig in den Messwerten referenziert werden.
 
 ### Datenpersistenz
@@ -432,9 +399,9 @@ Die `.env` muss neben `compose.yaml` im Ordner `Termin_3_Cloud` liegen. Den Befe
 - `docker compose logs -f mqtt_receiver` verfolgen.
 - MQTT-Topics und Topic-Filter auf Übereinstimmung prüfen.
 
-### `AttributeError` beim Import von `Secrets.py`
+### `ImportError: no module named 'toml'` auf dem Pico
 
-`Secrets.py` muss die Attribute `WIFI_SSID`, `WIFI_PASSWORD`, `MQTT_USERNAME` und `MQTT_PASSWORD` enthalten. In `code.py` müssen dieselben Namen einschließlich Groß-/Kleinschreibung benutzt werden.
+`toml.py` aus `src/raspi_firmware/lib/` nach `CIRCUITPY/lib/` kopieren.
 
 ### Veralteter oder widersprüchlicher Online-Status
 
@@ -443,7 +410,7 @@ Retained-Statusmeldungen und MQTT-Last-Will können noch vorhanden sein, auch we
 ## 15. Sicherheit und Grenzen
 
 - Keine Passwörter in `README.md`, `settings.toml`, Code, Screenshots oder Git-Commits ablegen.
-- `.env` und `Secrets.py` lokal halten und mit `.gitignore` ausschließen.
+- `.env` lokal halten (steht in `.gitignore`); in der `settings.toml` des Pico im Repository nur Platzhalter verwenden.
 - Im hier verwendeten Setup kommuniziert der Pico bzw. Empfänger über MQTT-Port **1883**. Ohne zusätzliche TLS-Konfiguration ist die Broker-Verbindung **nicht transportverschlüsselt**. Zugangsdaten und Messwerte sollten deshalb nur über ein dafür freigegebenes und vertrauenswürdiges Netzwerk übertragen werden.
 - Das Dashboard ist auf `127.0.0.1:8501` des Laptop-Hosts begrenzt. Keine öffentliche Bereitstellung ohne zusätzliche Authentifizierung und Absicherung.
 - SQLite ist für dieses Ausbildungsprojekt und die geringe Datenmenge geeignet; bei vielen gleichzeitigen Schreibzugriffen oder sehr großen Datenmengen wäre eine andere Datenbankarchitektur zu prüfen.

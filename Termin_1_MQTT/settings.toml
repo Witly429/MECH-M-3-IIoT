@@ -2,10 +2,17 @@
 
 # ===================================================================
 # IIoT Temperatursensor - Konfigurationsdatei
+# Wird vom Raspberry Pi Pico W beim Start gelesen (über lib/toml.py).
+#
+# WICHTIG: Im Repository stehen nur Platzhalter. Die echten WLAN- und
+# MQTT-Zugangsdaten nur in die Kopie auf dem Laufwerk CIRCUITPY
+# eintragen und niemals committen.
 # ===================================================================
 
 # --- Geräteeinstellungen ---
 
+# Eindeutiger Name des Sensors, wird in den MQTT-Nachrichten verwendet
+# und dient auch als MQTT-Client-ID
 device_id = "pico-hvw-resch-jacobs-doleschel-01"
 
 # Nachnamen klein und mit "-" getrennt
@@ -14,45 +21,51 @@ names = "hvw-resch-jacobs-doleschel"
 location = "Innsbruck"
 
 
+# --- WLAN-Einstellungen ---
+# Der Pico W unterstützt nur 2,4-GHz-Netze.
+wifi_ssid = "DEIN_WLAN"
+wifi_password = "DEIN_WLAN_PASSWORT"
+
 
 # --- MQTT Broker Einstellungen ---
 
 broker_address = "158.180.44.197"
 broker_port = 1883
+mqtt_username = "bobm"
+# Passwort wird in der Vorlesung bekanntgegeben
+mqtt_password = "In Vorlesung erfragen"
+
+# Keep-Alive in Sekunden
+mqtt_keep_alive = 60
 
 
-# --- MQTT Topics ---
+# --- MQTT Topics (siehe docs/iot-specs/conventions.md) ---
 
 telemetry_topic = "iiot/group/hvw-resch-jacobs-doleschel/sensor/temperature/state"
 humidity_topic = "iiot/group/hvw-resch-jacobs-doleschel/sensor/humidity/state"
-
 status_topic = "iiot/group/hvw-resch-jacobs-doleschel/status"
 
 
 # --- Sensor & Applikations-Einstellungen ---
 
-# Intervall in Sekunden
+# Sendeintervall in Sekunden (Ganzzahl >= 2, änderbar über POST /config)
 reading_interval_seconds = 2
 
-# DHT11 Datenpin
+# DHT11 Datenpin (GP22)
 sensor_pin = 22
 
-# Sensorinformationen
-sensor_type = "temperature"
+# Einheit der Temperatur
 sensor_unit = "°C"
 
-# MQTT Status
+# Statuswerte laut conventions.md
 status_ok = "ok"
 status_error = "error"
 status_offline = "offline"
 
-# MQTT Status-Topic laut AsyncAPI
+# Status-Topic laut asyncapi.yaml: QoS 1, retained
 status_qos = 1
 status_retain = true
 
-# Last Will
+# Last Will {"status": "offline"}
 lwt_qos = 1
 lwt_retain = true
-
-# MQTT Verbindung
-mqtt_keep_alive = 60
