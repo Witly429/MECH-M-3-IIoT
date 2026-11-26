@@ -8,7 +8,7 @@
 
 | | |
 | --- | --- |
-| **Mitglieder** | TODO: Vorname Nachname, Vorname Nachname, Vorname Nachname, Vorname Nachname |
+| **Mitglieder** | Hannah Resch, Nicolas Jacobs, Sebastian Hann von Weyhern, Dominik Doleschel|
 | **MQTT-Gruppe** | `iiot/group/hvw-resch-jacobs-doleschel` |
 | **Geräte-ID** | `pico-hvw-resch-jacobs-doleschel-01` |
 | **Topics** | `iiot/group/hvw-resch-jacobs-doleschel/sensor/temperature/state`, `.../sensor/humidity/state`, `.../status` |
