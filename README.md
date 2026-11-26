@@ -22,12 +22,11 @@ TODO: Link zur Bildschirmaufnahme (ohne Login abrufbar, z. B. „nicht gelistet�
 | Teil | Beanspruchte Stufe | Begründung |
 | --- | --- | --- |
 | **Termin 3 – Cloud** | **Sehr gut + Bonus** | Live-Daten per MQTT, Speicherung in SQLite (zusätzlich CSV), automatische Erkennung neuer Gruppen/Sensoren über `iiot/group/+/sensor/+/state`, Geräteübersicht mit Anzahl, letztem Kontakt und Status aus `iiot/group/+/status`, Kennzahlen Mittelwert/Minimum/Maximum |
-| **Termin 2 – Tests** | **Gut** | 17 automatisierte `pytest`-Tests gegen die HTTP-API (`Termin_2_Netzwerke/tests/`) |
+| **Termin 2 – Tests** | **Sehr gut** | Prüfung der HTTP-API gegen `openapi.yaml` mit dem OpenAPI-Werkzeug Schemathesis, zusätzlich 17 `pytest`-Tests (`Termin_2_Netzwerke/tests/`) |
 
 **Was nicht bzw. nur eingeschränkt funktioniert:**
 
 - Änderungen über `POST /config` werden nur dauerhaft gespeichert, wenn `CIRCUITPY` für den Pico beschreibbar ist; ein `boot.py` dafür ist nicht umgesetzt.
-- Keine Tests mit OpenAPI-Werkzeugen (z. B. Schemathesis); die Tests prüfen die Pflichtfelder aus `openapi.yaml` manuell.
 - In `measurements` fehlt die Spalte `group_name`; verwenden zwei Gruppen dieselbe `sensor_id`, werden ihre Messwerte im Dashboard vermischt.
 - Kein abgesicherter Fernzugriff auf die HTTP-API (siehe [Netzwerk und Sicherheit](#9-netzwerk-und-sicherheit)).
 
@@ -87,7 +86,8 @@ MECH-M-3-IIoT/
 │   ├── code.py                      # Aktuelle Firmware mit HTTP-API
 │   ├── settings.toml               # Konfiguration, Zugangsdaten nur als Platzhalter
 │   └── tests/
-│       └── test_http_api.py        # 17 pytest-Testdurchläufe
+│       ├── test_http_api.py        # 17 pytest-Testdurchläufe
+│       └── test_openapi_schemathesis.py  # Prüfung gegen openapi.yaml (Schemathesis)
 ├── Termin_3_Cloud/
 │   ├── README.md
 │   ├── compose.yaml                # Docker-Compose-Datei der Cloud-Lösung
@@ -114,7 +114,7 @@ MECH-M-3-IIoT/
 - DHT11 mit 10 kΩ Pull-up: VCC an Pin 36 (3V3), DATA an Pin 29 (GP22), GND an Pin 28 (Details: [Termin 1](Termin_1_MQTT/README.md#3-hardware-und-software))
 - WLAN mit Zugang zum externen MQTT-Broker
 - Passende CircuitPython-Bibliotheken (`adafruit_dht`, `adafruit_ntp`, `adafruit_minimqtt`, `adafruit_connection_manager`, `adafruit_ticks`) und `toml.py` aus `src/raspi_firmware/lib/`
-- Für API-Tests: Python 3 und `pytest` auf dem Computer
+- Für API-Tests: Python 3 mit `pytest` und `schemathesis` auf dem Computer
 - Für die Cloud-Anwendung: Docker Engine / Docker Desktop mit Docker Compose
 
 ## 5. Pico W einrichten
@@ -165,11 +165,13 @@ curl -X POST http://172.20.10.5/config -H "Content-Type: application/json" -d '{
 Automatisierte Tests aus dem Repository-Hauptordner ausführen:
 
 ```powershell
-python -m pip install pytest
-python -m pytest .\Termin_2_Netzwerke\tests\test_http_api.py -v
+python -m pip install pytest schemathesis
+python -m pytest .\Termin_2_Netzwerke\tests -v
 ```
 
-**Letzter bestätigter Testlauf:** 17 von 17 `pytest`-Tests bestanden (10.11.2026, realer Pico, Firmware vor dem Umbau auf die Klassenstruktur; TODO: mit der aktuellen Firmware wiederholen). Der Computer muss den Pico über das WLAN erreichen können. In der Testdatei ist eine Beispiel-IP hinterlegt; alternativ kann `PICO_BASE_URL` gesetzt werden.
+Das führt die 17 `pytest`-Tests und die Schemathesis-Prüfung gegen `docs/iot-specs/openapi.yaml` aus. Details in [Termin 2, Abschnitt 7.1](Termin_2_Netzwerke/README.md#71-openapi-tests-mit-schemathesis).
+
+**Letzter bestätigter Testlauf:** 17 von 17 `pytest`-Tests bestanden (10.11.2026, realer Pico, Firmware vor dem Umbau auf die Klassenstruktur; TODO: beide Testdateien mit der aktuellen Firmware am Pico wiederholen). Der Computer muss den Pico über das WLAN erreichen können. In der Testdatei ist eine Beispiel-IP hinterlegt; alternativ kann `PICO_BASE_URL` gesetzt werden.
 
 ## 7. Cloud-Anwendung mit Docker Compose starten (Termin 3)
 
@@ -232,9 +234,13 @@ Das Dashboard zeigt die Sensorübersicht und die letzte Aktivität, erlaubt die 
 | Verbindung | Richtung | Protokoll / Port | Zweck |
 | --- | --- | --- | --- |
 | Pico → MQTT-Broker | Ausgehend | TCP 1883 | Sensordaten und Status |
-| Pico → NTP-Server | Ausgehend | UDP 123 | UTC-Zeitstempel |
+| Pico → DNS-Resolver | Ausgehend | UDP/TCP 53 | Namen des NTP-Servers auflösen |
+| Pico → NTP-Server (`0.adafruit.pool.ntp.org`) | Ausgehend | UDP 123 | UTC-Zeitstempel |
 | Laptop → Pico | Im lokalen Netz | TCP 80 | HTTP-API und Konfiguration |
+| Laptop (Docker-Empfänger) → MQTT-Broker | Ausgehend | TCP 1883 | Daten für Datenbank und Dashboard |
 | Browser → Dashboard | Lokal auf dem Host | TCP 8501 | Visualisierung |
+
+Ausführlich, inklusive WLAN-Anforderungen und Möglichkeiten für Fernzugriff: [Termin 2, Abschnitt 9](Termin_2_Netzwerke/README.md#9-netzwerkintegration-und-firewall).
 
 Die Geräte müssen entsprechend den lokalen Firewall- und WLAN-Regeln erreichbar sein. Die HTTP-API verwendet **kein TLS und keine Authentifizierung** und sollte nicht ungeschützt ins Internet freigegeben werden. Auch das hier verwendete MQTT-Setup auf Port 1883 ist ohne zusätzliche TLS-Konfiguration unverschlüsselt.
 

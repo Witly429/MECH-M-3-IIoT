@@ -529,6 +529,8 @@ class WebServer:
                 print("HTTP: ungueltige Anfrage:", error)
                 request = None
 
+            allow = None
+
             if request is None:
                 status, body, content_type = self._json("400 Bad Request", {"error": "Ungueltige Anfrage"})
             else:
@@ -542,8 +544,11 @@ class WebServer:
                     status, body, content_type = self._handle_post_request(body_text)
                 else:
                     status, body, content_type = self._json("405 Method Not Allowed", {"error": "HTTP-Methode nicht erlaubt"})
+                    # Bei 405 muss laut HTTP-Standard (RFC 9110) der Header Allow
+                    # die erlaubten Methoden nennen
+                    allow = "GET, POST" if path == "/config" else "GET"
 
-            self._send(client, status, body, content_type)
+            self._send(client, status, body, content_type, allow)
 
         except Exception as error:
             # z.B. Timeout beim Lesen oder Verbindung vom Client getrennt
@@ -630,9 +635,10 @@ class WebServer:
 
     def _handle_post_request(self, body):
         """
-        Bearbeitet POST /config. Erlaubt ist nur reading_interval_seconds
-        (Ganzzahl >= 2, siehe openapi.yaml). Die device_id und unbekannte
-        Felder werden mit 400 abgelehnt.
+        Bearbeitet POST /config. Änderbar ist nur reading_interval_seconds
+        (Ganzzahl >= 2, siehe openapi.yaml). Weitere Felder erlaubt das
+        Schema ConfigUpdate; sie werden ignoriert und in der Antwort unter
+        "ignored_fields" genannt. Die device_id wird so nie geändert.
 
         Der neue Wert gilt sofort. Anschließend wird versucht, ihn in
         settings.toml zu speichern; ein Fehler dabei wird in der Antwort
@@ -646,10 +652,7 @@ class WebServer:
         if not isinstance(data, dict) or "reading_interval_seconds" not in data:
             return self._json("400 Bad Request", {"error": "reading_interval_seconds fehlt"})
 
-        unknown = [key for key in data if key != "reading_interval_seconds"]
-
-        if unknown:
-            return self._json("400 Bad Request", {"error": "Nicht aenderbare Felder: " + ", ".join(unknown)})
+        ignored = [key for key in data if key != "reading_interval_seconds"]
 
         interval = data["reading_interval_seconds"]
 
@@ -669,15 +672,21 @@ class WebServer:
         if save_error:
             response["save_error"] = save_error
 
+        if ignored:
+            response["ignored_fields"] = ignored
+
         return self._json("200 OK", response)
 
     @staticmethod
-    def _send(client, status, body, content_type):
+    def _send(client, status, body, content_type, allow=None):
         payload = body.encode("utf-8")
+
+        allow_header = f"Allow: {allow}\r\n" if allow else ""
 
         header = (
             f"HTTP/1.1 {status}\r\n"
             f"Content-Type: {content_type}\r\n"
+            f"{allow_header}"
             "Connection: close\r\n"
             f"Content-Length: {len(payload)}\r\n"
             "\r\n"

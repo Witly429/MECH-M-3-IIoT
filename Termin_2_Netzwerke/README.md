@@ -18,8 +18,9 @@ In Termin 2 wird die MQTT-Sensoranwendung aus Termin 1 um eine lokale **HTTP-API
 - JSON-Antworten und geeignete HTTP-Statuscodes (`200`, `400`, `404`, `405`)
 - Integration von HTTP, MQTT und Sensormessung in der Pico-Hauptschleife
 - Automatisierte Tests mit `pytest`
+- Automatische Prüfung gegen `openapi.yaml` mit **Schemathesis**
 
-**Testergebnis:** Die **17 automatisierten Testfälle** wurden am 10.11.2026 vom Projektteam gegen den realen Pico W ausgeführt und waren **alle erfolgreich** (`17 passed`). TODO: nach dem Umbau der Firmware auf die Klassenstruktur der Vorlage erneut am Pico ausführen und Datum aktualisieren. Das Ergebnis ersetzt keine vollständige, automatisierte OpenAPI-Schemaprüfung.
+**Testergebnis:** Die **17 automatisierten Testfälle** wurden am 10.11.2026 vom Projektteam gegen den realen Pico W ausgeführt und waren **alle erfolgreich** (`17 passed`). TODO: nach dem Umbau der Firmware auf die Klassenstruktur der Vorlage beide Testdateien (pytest und Schemathesis) erneut am Pico ausführen und Datum aktualisieren.
 
 ## 2. Systemarchitektur
 
@@ -55,7 +56,8 @@ MECH-M-3-IIoT/
 │   ├── code.py                 # Pico-Firmware: MQTT, DHT11 und HTTP-API
 │   ├── settings.toml           # Konfiguration mit Platzhaltern für Zugangsdaten
 │   ├── tests/
-│   │   └── test_http_api.py    # Automatisierte HTTP-API-Tests
+│   │   ├── test_http_api.py    # Automatisierte HTTP-API-Tests (pytest)
+│   │   └── test_openapi_schemathesis.py  # Prüfung gegen openapi.yaml (Schemathesis)
 │   └── README.md               # Diese Dokumentation
 ├── Termin_3_Cloud/
 └── src/raspi_firmware/lib/toml.py  # TOML-Parser aus der Kursvorlage (wird auf den Pico kopiert)
@@ -115,7 +117,7 @@ reading_interval_seconds = 2
 | `GET` | `/config` | Aktuelle Konfiguration auslesen | `200`, JSON |
 | `POST` | `/config` | Messintervall ändern | `200` oder `400`, JSON |
 | `GET` | `/status` | Gerätestatus und letzte Messwerte | `200`, JSON |
-| Andere Methode auf bekanntem Pfad | – | Methode nicht erlaubt | `405`, JSON |
+| Andere Methode auf bekanntem Pfad | – | Methode nicht erlaubt | `405`, JSON, Header `Allow` |
 | Unbekannter Pfad | – | Endpunkt nicht gefunden | `404`, JSON |
 
 Die folgenden Beispiele verwenden die **während der Entwicklung genutzte** Pico-IP `172.20.10.5`. Sie kann sich ändern; maßgeblich ist die IP aus der seriellen Ausgabe des Pico.
@@ -185,7 +187,10 @@ Anschließend kann das neue Intervall mit `GET /config` überprüft werden. Der 
 | `1`, `0`, `-5` | `400 Bad Request` |
 | `2.5`, `"5"`, `true`, `null` | `400 Bad Request` |
 | Fehlendes Feld oder fehlerhaftes JSON | `400 Bad Request` |
-| Zusätzliche Felder, z. B. `device_id` | `400 Bad Request` |
+| Nur `device_id` ohne `reading_interval_seconds` | `400 Bad Request` |
+| Zusätzliche Felder neben einem gültigen Intervall, z. B. `device_id` | `200 OK`, Felder werden ignoriert und unter `ignored_fields` genannt |
+
+Zusätzliche Felder werden ignoriert statt abgelehnt, weil das Schema `ConfigUpdate` in `openapi.yaml` sie erlaubt. Schemathesis prüft genau das.
 
 Eine fehlgeschlagene Konfigurationsanfrage liefert beispielsweise:
 
@@ -289,7 +294,37 @@ Die Parametrisierung von `test_invalid_config` erzeugt sieben einzelne Testdurch
 17 passed
 ```
 
-Der Test `test_post_config` stellt das ursprüngliche Messintervall in einem `finally`-Block wieder her. Die Tests prüfen die genannten Anwendungsfälle; sie führen keine vollständige maschinelle Validierung aller OpenAPI-Schemaeigenschaften durch.
+Der Test `test_post_config` stellt das ursprüngliche Messintervall in einem `finally`-Block wieder her. Die Tests prüfen die genannten Anwendungsfälle; die vollständige Prüfung gegen die OpenAPI-Spezifikation übernimmt Schemathesis (Abschnitt 7.1).
+
+### 7.1 OpenAPI-Tests mit Schemathesis
+
+[Schemathesis](https://schemathesis.readthedocs.io/) liest die verbindliche Spezifikation `docs/iot-specs/openapi.yaml` und erzeugt daraus automatisch Anfragen an `GET /config`, `POST /config` und `GET /status`, auch mit zufälligen gültigen und ungültigen Werten. Jede Antwort wird gegen die Spezifikation geprüft:
+
+- kein Serverfehler (`5xx`)
+- dokumentierter Statuscode und Content-Type
+- Antwort-JSON passt zum Schema (`Config`, `ConfigUpdate`, `DeviceStatus`)
+- gültige Anfragen werden angenommen, ungültige mit `400` abgelehnt
+- nicht erlaubte Methoden liefern `405` mit `Allow`-Header
+
+Installation und Aufruf im Hauptverzeichnis des Repositorys:
+
+```powershell
+python -m pip install schemathesis
+$env:PICO_BASE_URL = "http://172.20.10.5"
+python -m pytest .\Termin_2_Netzwerke\tests\test_openapi_schemathesis.py -v
+```
+
+Die Testdatei liest vorher das aktuelle Messintervall und stellt es am Ende wieder her, weil Schemathesis zufällige gültige Intervalle setzt. Pro Endpunkt werden 30 Beispiele erzeugt (`MAX_EXAMPLES` in der Testdatei), damit der Pico nicht überlastet wird.
+
+Alternativ kann die Kommandozeile von Schemathesis verwendet werden. Sie testet etwas gründlicher, stellt das Intervall aber **nicht** wieder her:
+
+```powershell
+schemathesis run .\docs\iot-specs\openapi.yaml --url http://172.20.10.5 --workers 1 --max-examples 30
+```
+
+Danach das Intervall wieder auf den gewünschten Wert setzen (siehe `POST /config` oben).
+
+Schemathesis hat bei der Entwicklung zwei Abweichungen von der Spezifikation gefunden, die behoben wurden: Zusätzliche Felder in `POST /config` wurden abgelehnt, obwohl `ConfigUpdate` sie erlaubt, und bei `405` fehlte der `Allow`-Header.
 
 ## 8. Technische Umsetzung
 
@@ -312,23 +347,36 @@ Die örtliche IT-Abteilung muss das 2,4-GHz-WLAN und erforderliche Verbindungen 
 | Richtung | Kommunikationspartner | Protokoll / Port | Zweck |
 | --- | --- | --- | --- |
 | Pico → MQTT-Broker | `158.180.44.197` | TCP `1883` | MQTT-Messwerte und Gerätestatus |
-| Pico → NTP-Server | NTP-Zeitquelle | UDP `123` | UTC-Zeitsynchronisation |
-| Pico → DNS, wenn erforderlich | DNS-Resolver | UDP/TCP `53` | Hostnamen auflösen |
+| Pico → DNS-Resolver | DNS-Server aus DHCP | UDP/TCP `53` | Namen des NTP-Servers auflösen |
+| Pico → NTP-Server | `0.adafruit.pool.ntp.org` (Standard von `adafruit_ntp`) | UDP `123` | UTC-Zeitsynchronisation |
 | Laptop → Pico | Lokaler Test-/Administrationsrechner | TCP `80` | HTTP-API aufrufen |
+| Laptop (Docker-Empfänger) → MQTT-Broker | `158.180.44.197` | TCP `1883` | Messwerte für Datenbank und Dashboard (Termin 3) |
 
-Zusätzlich sind folgende Netzwerkbedingungen wichtig:
+Alle Verbindungen gehen vom Gerät nach außen, nur die HTTP-API wird von innen (Laptop → Pico) aufgerufen. Eingehende Verbindungen aus dem Internet sind nicht nötig.
 
-- Das WLAN muss mit dem Pico W kompatibel sein (2,4 GHz).
-- Der Laptop muss den Pico erreichen können; **Client Isolation**, VLAN-Regeln oder Firewalls dürfen den lokalen HTTP-Zugriff nicht blockieren.
-- Ausgehende MQTT-Verbindungen zum Broker und gegebenenfalls NTP/DNS müssen erlaubt sein.
-- Die Geräte-IP kann sich durch DHCP ändern; eine DHCP-Reservierung kann die Verwaltung erleichtern.
-- Nur unbedingt notwendige Ports und Quellnetze freigeben.
+Worauf die IT-Abteilung achten muss:
 
-### Zugriff von außerhalb des lokalen WLANs
+- **WLAN-Typ:** Der Pico W kann nur 2,4-GHz-Netze mit WPA2-Personal (Passwort). Netze mit Anmeldung per Benutzerkonto (WPA2-Enterprise / 802.1X) oder mit einer Login-Webseite (Captive Portal, z. B. Gäste-WLAN) funktionieren nicht. Gegebenenfalls ein eigenes IoT-WLAN bereitstellen.
+- **DNS wird gebraucht:** Der NTP-Server wird über seinen Namen angesprochen. Ohne DNS bekommt der Pico keine Uhrzeit; er misst dann weiter, sendet aber keine Messwerte, weil ohne gültige Zeit kein Zeitstempel erzeugt werden kann.
+- **NTP-Pool hat wechselnde IP-Adressen:** Hinter `pool.ntp.org` stehen viele Server, deren Adressen sich ändern. Eine Whitelist nur nach IP-Adresse reicht dafür nicht. Besser den Namen freigeben oder einen internen NTP-Server der Firma verwenden (Adresse dann im Code an `adafruit_ntp.NTP(..., server=...)` übergeben).
+- **Port 1883 ist kein Standard-Webport:** Firmen-Firewalls lassen oft nur 80/443 nach außen zu. TCP 1883 zum Broker muss für den Pico und für den Rechner mit dem Docker-Empfänger ausdrücklich freigegeben werden.
+- **Lokaler Zugriff auf die HTTP-API:** Laptop und Pico müssen sich im Netz erreichen. **Client Isolation**, getrennte VLANs oder interne Firewalls dürfen TCP 80 zum Pico nicht blockieren.
+- **Feste Adresse:** Die IP des Pico kann sich durch DHCP ändern. Eine DHCP-Reservierung anhand der MAC-Adresse erleichtert den Zugriff und die Firewall-Regeln.
+- **Gerät registrieren:** In vielen Firmennetzen müssen neue Geräte mit ihrer MAC-Adresse angemeldet werden. Die MAC-Adresse lässt sich in der seriellen Konsole (REPL) mit `import wifi; print(wifi.radio.mac_address)` abfragen.
+- Nur die Ports und Ziele freigeben, die in der Tabelle stehen.
 
-Die HTTP-Schnittstelle verwendet **unverschlüsseltes HTTP ohne Zugangskontrolle**. Sie sollte deshalb **nicht direkt über eine Router-Portweiterleitung ins öffentliche Internet freigegeben** werden. Für Fernzugriff wäre beispielsweise ein VPN in das lokale Netzwerk oder ein abgesicherter Gateway mit TLS und Authentifizierung sinnvoll. Diese Lösungen sind im Projekt nicht implementiert.
+### Zugriff auf die HTTP-API aus der Ferne
 
-Auch die im Projekt verwendete MQTT-Verbindung über TCP-Port 1883 ist nicht TLS-verschlüsselt. Deshalb sollte der Betrieb auf geeignete, vertrauenswürdige Netze beschränkt oder für einen produktiven Einsatz entsprechend abgesichert werden.
+Die HTTP-API ist im Moment nur im selben WLAN erreichbar. Möglichkeiten für einen Zugriff von außen:
+
+| Möglichkeit | Vorteil | Gefahren und Hindernisse |
+| --- | --- | --- |
+| **Portweiterleitung** am Router auf Port 80 des Pico | Einfach einzurichten | Die API hat **keine Anmeldung und kein TLS**: Jeder im Internet könnte das Intervall ändern oder den Pico mit Anfragen überlasten. Die Firmen-Firewall blockiert eingehende Verbindungen meist. Bei Mobilfunk oder Carrier-Grade-NAT gibt es oft gar keine öffentliche IP. **Nicht empfohlen.** |
+| **VPN** in das Standortnetz | Pico bleibt unsichtbar aus dem Internet, Zugriff nur für angemeldete Personen | Braucht VPN-Server und Zustimmung der IT-Abteilung an jedem Standort |
+| **Gateway / Reverse Proxy** im Standortnetz (z. B. Raspberry Pi) mit TLS und Anmeldung | Verschlüsselung und Zugangskontrolle, die der Pico selbst nicht leisten kann | Zusätzliches Gerät, das gewartet und abgesichert werden muss |
+| **Konfiguration über MQTT** statt HTTP (Pico abonniert ein Config-Topic) | Keine eingehende Verbindung nötig, funktioniert durch jede Firewall, die MQTT nach außen erlaubt | Broker braucht dann Zugriffsrechte pro Topic, sonst kann jede Gruppe die Konfiguration ändern. Im Projekt nicht umgesetzt |
+
+Allgemein gilt: Klartext-HTTP und MQTT auf Port 1883 sind **unverschlüsselt**. Passwörter und Messwerte können im Netz mitgelesen werden. Für einen produktiven Einsatz wären MQTT über TLS (Port 8883), eigene Zugangsdaten pro Gerät und eine Anmeldung an der HTTP-API nötig. Diese Absicherungen sind im Projekt nicht umgesetzt.
 
 ## 10. Fehlerbehebung
 
@@ -345,13 +393,12 @@ Auch die im Projekt verwendete MQTT-Verbindung über TCP-Port 1883 ist nicht TLS
 
 ## 11. Projektstand und Grenzen
 
-**Erfolgreich umgesetzt und getestet:** HTTP-Endpunkte, Pflichtfelder, ganzzahliges Messintervall ab 2 Sekunden, Fehlerantworten und 17 automatisierte Testfälle am Pico W.
+**Erfolgreich umgesetzt und getestet:** HTTP-Endpunkte, Pflichtfelder, ganzzahliges Messintervall ab 2 Sekunden, Fehlerantworten, 17 automatisierte Testfälle und Prüfung gegen `openapi.yaml` mit Schemathesis.
 
 **Bewusste Einschränkungen:**
 
 - Die Konfiguration wird über HTTP sofort geändert; dauerhaft gespeichert wird sie nur, wenn `CIRCUITPY` für den Pico beschreibbar ist (kein `boot.py` umgesetzt).
 - Die HTTP-API verfügt weder über TLS noch über Authentifizierung.
-- Die Tests verwenden `pytest`, kein automatisches OpenAPI-Schema-Testwerkzeug wie Schemathesis.
 - Ein vollständiger Sicherheitstest oder Belastungstest wurde nicht durchgeführt.
 
 **Vor der endgültigen Git-Abgabe noch prüfen:** In der `settings.toml` im Repository dürfen nur Platzhalter stehen, keine echten WLAN- oder MQTT-Passwörter.
