@@ -27,7 +27,7 @@ TODO: Link zur Bildschirmaufnahme (ohne Login abrufbar, z. B. „nicht gelistet�
 **Was nicht bzw. nur eingeschränkt funktioniert:**
 
 - Änderungen über `POST /config` werden nur dauerhaft gespeichert, wenn `CIRCUITPY` für den Pico beschreibbar ist; ein `boot.py` dafür ist nicht umgesetzt.
-- In `measurements` fehlt die Spalte `group_name`; verwenden zwei Gruppen dieselbe `sensor_id`, werden ihre Messwerte im Dashboard vermischt.
+- Messwerte, die vor der Spalte `group_name` gespeichert wurden, erscheinen in der gefilterten Dashboard-Ansicht nicht.
 - Kein abgesicherter Fernzugriff auf die HTTP-API (siehe [Netzwerk und Sicherheit](#9-netzwerk-und-sicherheit)).
 
 ## 1. Projektüberblick
@@ -99,14 +99,14 @@ MECH-M-3-IIoT/
 │   ├── Dockerfile
 │   └── .dockerignore
 ├── docs/                           # Kursunterlagen und Spezifikationen (openapi.yaml, asyncapi.yaml)
-└── src/                            # Firmware-Vorlagen des Kurses; lib/toml.py wird auf den Pico kopiert
+└── src/raspi_firmware/             # Firmware für den Pico, identisch mit Termin_2_Netzwerke
 ```
 
-**Wo liegt was?** Die Firmware liegt in `Termin_2_Netzwerke/code.py`, die HTTP-API-Tests in `Termin_2_Netzwerke/tests/` und die Container-Lösung in `Termin_3_Cloud/` (Compose-Datei: `Termin_3_Cloud/compose.yaml`). Die Firmware folgt der Klassenstruktur der Kursvorlage `src/raspi_firmware/code.py`; die Vorlage selbst liegt unverändert unter `src/`. Von dort wird nur `src/raspi_firmware/lib/toml.py` auf den Pico kopiert.
+**Wo liegt was?** Auf den Pico kommt `src/raspi_firmware/code.py` zusammen mit `src/raspi_firmware/settings.toml` und `src/raspi_firmware/lib/toml.py`. Diese Firmware ist identisch mit `Termin_2_Netzwerke/`. Die HTTP-API-Tests liegen in `Termin_2_Netzwerke/tests/`, die Container-Lösung in `Termin_3_Cloud/` (Compose-Datei: `Termin_3_Cloud/compose.yaml`).
 
 **Nur lokal, nicht in Git:** echte WLAN-/MQTT-Passwörter (nur in der `settings.toml` auf dem Pico), `.env`, virtuelle Python-Umgebungen sowie der Ordner `Termin_3_Cloud/data/` mit CSV- und SQLite-Dateien.
 
-`code.py` und `settings.toml` in `Termin_1_MQTT/` und `Termin_2_Netzwerke/` sind identisch. Auf den Pico wird die Fassung aus `Termin_2_Netzwerke/` kopiert.
+`code.py` und `settings.toml` in `src/raspi_firmware/`, `Termin_1_MQTT/` und `Termin_2_Netzwerke/` sind identisch.
 
 ## 4. Hardware und Voraussetzungen
 
@@ -120,7 +120,7 @@ MECH-M-3-IIoT/
 ## 5. Pico W einrichten
 
 1. CircuitPython auf dem Pico W installieren und das Laufwerk `CIRCUITPY` öffnen.
-2. Die aktuelle Firmware (`Termin_2_Netzwerke/code.py`) und `Termin_2_Netzwerke/settings.toml` in das Stammverzeichnis von `CIRCUITPY` kopieren.
+2. `src/raspi_firmware/code.py` und `src/raspi_firmware/settings.toml` in das Stammverzeichnis von `CIRCUITPY` kopieren.
 3. Die benötigten CircuitPython-Bibliotheken und `src/raspi_firmware/lib/toml.py` nach `CIRCUITPY/lib/` kopieren.
 4. In der `settings.toml` **auf dem Pico** die Zugangsdaten für das vorhandene WLAN und den Broker eintragen:
 
@@ -223,7 +223,7 @@ Der MQTT-Empfänger liest Sensormeldungen über Wildcard-Topics wie `iiot/group/
 
 Die SQLite-Datenbank enthält die Tabellen:
 
-- `measurements`: Messwerte mit Zeitstempel, Gerätekennung, Sensortyp, Wert und Einheit
+- `measurements`: Messwerte mit Zeitstempel, Gruppenname, Gerätekennung, Sensortyp, Wert und Einheit
 - `sensors`: automatisch erkannte Geräte und Messkanäle mit `first_seen` und `last_seen`
 - `group_status`: zuletzt empfangene MQTT-Statusmeldungen
 
@@ -250,7 +250,7 @@ Vor einem öffentlichen GitHub-Push sicherstellen, dass **keine Passwörter (auc
 
 - Ohne beschreibbares `CIRCUITPY` gilt eine Änderung über `POST /config` nur bis zum nächsten Neustart.
 - Die HTTP-API ist lokal erreichbar; ein abgesicherter Fernzugriff (z. B. VPN) ist nicht implementiert.
-- In der aktuellen Tabelle `measurements` ist kein `group_name` gespeichert. Falls verschiedene Gruppen dieselbe `sensor_id` und denselben `sensor_type` verwenden, könnten die Messwerte in der Analyse vermischt werden.
+- Messwerte ohne `group_name` aus einem älteren Datenbankstand erscheinen in der gefilterten Dashboard-Ansicht nicht. Den Ordner `Termin_3_Cloud/data/` löschen, wenn die Kurve danach leer bleibt.
 - Der Dashboard-Gerätestatus kombiniert MQTT-Status und Zeit seit dem letzten Messwert. Diese Heuristik ersetzt keine kontinuierliche Ende-zu-Ende-Erreichbarkeitsprüfung.
 
 ## 11. Quellen und Kursmaterial

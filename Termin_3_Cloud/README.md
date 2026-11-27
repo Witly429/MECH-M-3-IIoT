@@ -280,6 +280,7 @@ Der Empfänger speichert Messwerte in `data/sensor_data.db` und protokolliert si
 |---|---|
 | `id` | Fortlaufender Primärschlüssel |
 | `timestamp` | Zeitstempel des Empfangs (UTC) |
+| `group_name` | MQTT-Gruppe aus dem Topic |
 | `sensor_id` | Kennung des Sensors/Geräts |
 | `sensor_type` | Sensortyp (z. B. `temperature`, `humidity`) |
 | `value` | Numerischer Messwert |
@@ -307,7 +308,7 @@ Der Empfänger speichert Messwerte in `data/sensor_data.db` und protokolliert si
 
 **Fehlende `sensor_id`:** Laut `asyncapi.yaml` ist `sensor_id` optional. Fehlt sie in einer Mess- oder Statusnachricht, verwendet der Empfänger den Gruppennamen aus dem Topic als Gerätekennung. Nachrichten ohne `timestamp`, `value` oder `unit` sowie nicht numerische Werte werden protokolliert und verworfen; sie beenden den Empfänger nicht.
 
-**Hinweis zur aktuellen Datenstruktur:** In `measurements` wird der Gruppenname derzeit nicht als eigene Spalte gespeichert. Falls zwei Gruppen dieselbe `sensor_id` verwenden, können Messwerte bei einer rein ID-basierten Auswertung nicht eindeutig auseinandergehalten werden. Für den produktiven Mehrgruppenbetrieb sollte die Kombination aus Gruppe, Geräte-ID und Sensortyp eindeutig in den Messwerten referenziert werden.
+Die Dashboard-Auswahl filtert Messwerte nach `group_name`, `sensor_id` und `sensor_type`. Zwei Gruppen mit derselben Gerätekennung bleiben dadurch getrennt. Zeilen aus einem älteren Datenbankstand ohne `group_name` erscheinen in dieser Ansicht nicht. In dem Fall den Ordner `data/` löschen und den Empfänger neu starten.
 
 ### Datenpersistenz
 

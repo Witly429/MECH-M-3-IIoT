@@ -117,11 +117,14 @@ def load_sensors():
     """)
 
 
-def load_measurements(sensor_id, sensor_type):
+def load_measurements(group_name, sensor_id, sensor_type):
     """
     Lädt die gespeicherten Messwerte eines Sensors.
 
     Parameter:
+        group_name:
+            MQTT-Gruppe des ausgewählten Sensors.
+
         sensor_id:
             Kennung des ausgewählten Geräts.
 
@@ -136,6 +139,8 @@ def load_measurements(sensor_id, sensor_type):
     um die Parameter sicher zu übergeben.
 
     Die Ergebnisse werden chronologisch sortiert.
+    Messwerte ohne group_name stammen aus einem älteren
+    Datenbankstand und werden hier nicht angezeigt.
     """
 
     return read_sql("""
@@ -144,10 +149,11 @@ def load_measurements(sensor_id, sensor_type):
             value,
             unit
         FROM measurements
-        WHERE sensor_id = ?
+        WHERE group_name = ?
+          AND sensor_id = ?
           AND sensor_type = ?
         ORDER BY timestamp
-    """, (sensor_id, sensor_type))
+    """, (group_name, sensor_id, sensor_type))
 
 
 # ============================================================
@@ -636,6 +642,7 @@ selected_type = st.selectbox(
 # Messwerte des ausgewählten Geräts und Sensortyps
 # aus der SQLite-Datenbank laden.
 df = load_measurements(
+    selected_group,
     selected_device,
     selected_type
 )

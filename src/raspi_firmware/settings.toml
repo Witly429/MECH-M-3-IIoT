@@ -1,48 +1,71 @@
 # settings.toml
 
 # ===================================================================
-# IoT Environmental Monitoring - Konfigurationsdatei
-# Diese Datei wird vom Raspberry Pi Pico W beim Start gelesen.
-# Bitte die WLAN-Daten vor Ort anpassen.
+# IIoT Temperatursensor - Konfigurationsdatei
+# Wird vom Raspberry Pi Pico W beim Start gelesen (über lib/toml.py).
+#
+# WICHTIG: Im Repository stehen nur Platzhalter. Die echten WLAN- und
+# MQTT-Zugangsdaten nur in die Kopie auf dem Laufwerk CIRCUITPY
+# eintragen und niemals committen.
 # ===================================================================
 
 # --- Geräteeinstellungen ---
-# Eindeutiger Name für diesen Sensor, wird in den MQTT-Nachrichten verwendet.
-# z.B. "prod-hall-3-vomp"
-device_id = "yourmuesli-innsbruck-01"
-names = "{nachname1-nachname2-nachname3}"
 
-# Optionaler, menschenlesbarer Standort für das Web-Interface.
-location = "Produktionshalle 1, Innsbruck"
+# Eindeutiger Name des Sensors, wird in den MQTT-Nachrichten verwendet
+# und dient auch als MQTT-Client-ID
+device_id = "pico-hvw-resch-jacobs-doleschel-01"
+
+# Nachnamen klein und mit "-" getrennt
+names = "hvw-resch-jacobs-doleschel"
+
+location = "Innsbruck"
 
 
 # --- WLAN-Einstellungen ---
-# SSID (Name) und Passwort des lokalen WLAN-Netzwerks.
-# WICHTIG: Diese müssen vor Ort eingetragen werden!
-wifi_ssid = "yourmuesli-produktion"
-wifi_password = "SehrGeheimesPasswort123"
+# Der Pico W unterstützt nur 2,4-GHz-Netze.
+wifi_ssid = "DEIN_WLAN"
+wifi_password = "DEIN_WLAN_PASSWORT"
 
 
 # --- MQTT Broker Einstellungen ---
-# Die Adresse des zentralen Servers (Broker), an den die Daten gesendet werden.
+
 broker_address = "158.180.44.197"
 broker_port = 1883
 mqtt_username = "bobm"
-# Passwort wird in der Vorlesung bekanntgegeben.
+# Passwort wird in der Vorlesung bekanntgegeben
 mqtt_password = "In Vorlesung erfragen"
 
-# Topics sind wie "Kanäle", auf denen Nachrichten gesendet werden.
-# Struktur siehe docs/iot-specs/conventions.md
-# Das Haupt-Topic für die Sensordaten (Temperatur, Luftfeuchtigkeit).
-telemetry_topic = "iiot/group/{nachname1-nachname2-nachname3}/sensor/temperature/state"
-# Das Topic für Statusmeldungen als JSON, z.B. {"status": "ok"} (Werte: "ok", "error", "offline").
-status_topic = "iiot/group/{nachname1-nachname2-nachname3}/status"
+# Keep-Alive in Sekunden
+mqtt_keep_alive = 60
+
+
+# --- MQTT Topics (siehe docs/iot-specs/conventions.md) ---
+
+telemetry_topic = "iiot/group/hvw-resch-jacobs-doleschel/sensor/temperature/state"
+humidity_topic = "iiot/group/hvw-resch-jacobs-doleschel/sensor/humidity/state"
+status_topic = "iiot/group/hvw-resch-jacobs-doleschel/status"
 
 
 # --- Sensor & Applikations-Einstellungen ---
-# Das Intervall in Sekunden, in dem Daten gelesen und gesendet werden.
-reading_interval_seconds = 60
 
-# Der GPIO Pin des Raspberry Pi Pico, an dem das Datenkabel des
-# DHT11-Sensors angeschlossen ist (z.B. GP22, siehe Materialien).
+# Sendeintervall in Sekunden (Ganzzahl >= 2, änderbar über POST /config)
+reading_interval_seconds = 2
+
+# DHT11 Datenpin (GP22)
 sensor_pin = 22
+
+# Einheit der Temperatur
+sensor_unit = "°C"
+
+# Statuswerte laut conventions.md
+status_ok = "ok"
+status_error = "error"
+status_offline = "offline"
+
+# Status-Topic laut asyncapi.yaml: QoS 1, retained
+status_qos = 1
+status_retain = true
+
+# Last Will {"status": "offline"}
+lwt_qos = 1
+lwt_retain = true

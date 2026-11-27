@@ -57,7 +57,52 @@ DB_FILE = BASE_DIR / settings["storage"]["database_file"]
 # 2. CSV-SPEICHERUNG
 # ============================================================
 
-def save_to_csv(data, sensor_type):
+CSV_COLUMNS = [
+    "timestamp",
+    "group_name",
+    "sensor_id",
+    "sensor_type",
+    "value",
+    "unit",
+]
+
+
+def ensure_csv_group_column():
+    """
+    Ergänzt group_name in einer bereits vorhandenen CSV-Datei.
+
+    Ältere Dateien haben diese Spalte nicht. Bestehende Zeilen
+    bleiben erhalten und bekommen einen leeren Gruppennamen.
+    """
+
+    if not CSV_FILE.exists() or CSV_FILE.stat().st_size == 0:
+        return
+
+    with open(CSV_FILE, newline="", encoding="utf-8") as file:
+        reader = csv.reader(file)
+        header = next(reader, None)
+
+    if header is None or "group_name" in header:
+        return
+
+    with open(CSV_FILE, newline="", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    with open(CSV_FILE, "w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=CSV_COLUMNS)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({
+                "timestamp": row.get("timestamp", ""),
+                "group_name": "",
+                "sensor_id": row.get("sensor_id", ""),
+                "sensor_type": row.get("sensor_type", ""),
+                "value": row.get("value", ""),
+                "unit": row.get("unit", ""),
+            })
+
+
+def save_to_csv(data, group_name, sensor_type):
     """
     Speichert einen empfangenen Sensormesswert in einer CSV-Datei.
 
@@ -65,12 +110,17 @@ def save_to_csv(data, sensor_type):
         data:
             Dictionary mit timestamp, sensor_id, value und unit.
 
+        group_name:
+            MQTT-Gruppe aus dem Topic.
+
         sensor_type:
             Art des Sensors, z. B. temperature oder humidity.
 
     Die CSV-Datei wird bei Bedarf angelegt.
     Neue Messwerte werden an das Dateiende angehängt.
     """
+
+    ensure_csv_group_column()
 
     # Prüfen, ob die CSV-Datei bereits vorhanden ist.
     file_exists = CSV_FILE.exists()
@@ -84,17 +134,12 @@ def save_to_csv(data, sensor_type):
         # Spaltenüberschriften nur schreiben, wenn die Datei
         # neu erstellt wurde oder noch leer ist.
         if not file_exists or CSV_FILE.stat().st_size == 0:
-            writer.writerow([
-                "timestamp",
-                "sensor_id",
-                "sensor_type",
-                "value",
-                "unit"
-            ])
+            writer.writerow(CSV_COLUMNS)
 
         # Aktuellen Messwert als neue CSV-Zeile speichern.
         writer.writerow([
             data["timestamp"],
+            group_name,
             data["sensor_id"],
             sensor_type,
             data["value"],
@@ -141,6 +186,10 @@ def init_database():
         # timestamp:
         #     Zeitstempel der Messung.
         #
+        # group_name:
+        #     MQTT-Gruppe aus dem Topic. Trennt Messwerte,
+        #     wenn verschiedene Gruppen dieselbe sensor_id nutzen.
+        #
         # sensor_id:
         #     Kennung des sendenden Geräts.
         #
@@ -157,12 +206,24 @@ def init_database():
             CREATE TABLE IF NOT EXISTS measurements (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 timestamp TEXT NOT NULL,
+                group_name TEXT,
                 sensor_id TEXT NOT NULL,
                 sensor_type TEXT NOT NULL,
                 value REAL NOT NULL,
                 unit TEXT NOT NULL
             )
         """)
+
+        # Bestehende Datenbanken aus einem älteren Stand
+        # haben die Spalte group_name noch nicht.
+        columns = [
+            row[1]
+            for row in conn.execute("PRAGMA table_info(measurements)")
+        ]
+        if "group_name" not in columns:
+            conn.execute(
+                "ALTER TABLE measurements ADD COLUMN group_name TEXT"
+            )
 
         # ----------------------------------------------------
         # Tabelle 2: sensors
@@ -228,7 +289,7 @@ def init_database():
 # 4. MESSWERTE IN SQLITE SPEICHERN
 # ============================================================
 
-def save_to_database(data, sensor_type):
+def save_to_database(data, group_name, sensor_type):
     """
     Speichert einen einzelnen Sensormesswert in SQLite.
 
@@ -244,14 +305,16 @@ def save_to_database(data, sensor_type):
         conn.execute("""
             INSERT INTO measurements (
                 timestamp,
+                group_name,
                 sensor_id,
                 sensor_type,
                 value,
                 unit
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
         """, (
             data["timestamp"],
+            group_name,
             data["sensor_id"],
             sensor_type,
             float(data["value"]),
@@ -591,10 +654,10 @@ def handle_message(msg):
                 data["sensor_id"] = group_name
 
             # Messwert in der SQLite-Datenbank speichern.
-            save_to_database(data, sensor_type)
+            save_to_database(data, group_name, sensor_type)
 
             # Messwert zusätzlich in CSV speichern.
-            save_to_csv(data, sensor_type)
+            save_to_csv(data, group_name, sensor_type)
 
             # Sensor automatisch registrieren oder
             # den letzten Empfangszeitpunkt aktualisieren.
