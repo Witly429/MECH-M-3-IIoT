@@ -652,8 +652,6 @@ class WebServer:
         if not isinstance(data, dict) or "reading_interval_seconds" not in data:
             return self._json("400 Bad Request", {"error": "reading_interval_seconds fehlt"})
 
-        ignored = [key for key in data if key != "reading_interval_seconds"]
-
         interval = data["reading_interval_seconds"]
 
         # bool ist in Python ein int-Untertyp und hier nicht erlaubt
@@ -672,8 +670,6 @@ class WebServer:
         if save_error:
             response["save_error"] = save_error
 
-        if ignored:
-            response["ignored_fields"] = ignored
 
         return self._json("200 OK", response)
 
