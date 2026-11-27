@@ -15,7 +15,7 @@
 
 ## Video
 
-TODO: Link zur Bildschirmaufnahme (ohne Login abrufbar, z. B. „nicht gelistet“ auf YouTube).
+https://youtu.be/UAmfG_hRYvs
 
 ## Erreichter Stand
 
