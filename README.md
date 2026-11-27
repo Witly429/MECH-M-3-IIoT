@@ -15,7 +15,7 @@
 
 ## Video
 
-https://youtu.be/UAmfG_hRYvs
+https://youtu.be/V3P4wRTOXBs
 
 ## Erreichter Stand
 
